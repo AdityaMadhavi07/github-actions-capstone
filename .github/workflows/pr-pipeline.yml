@@ -1,0 +1,58 @@
+# Pull request pipeline ka display name.
+name: PR Pipeline
+
+# Workflow trigger define karta hai.
+on:
+    # PR event par workflow start karta hai.
+    pull_request:
+        # Sirf main ko target karne wale PRs run honge.
+        branches:
+            - main
+
+        # New aur updated PRs validate honge.
+        types:
+            - opened
+            - synchronize
+
+# Workflow jobs define karta hai.
+jobs:
+    # Reusable build-test workflow call karta hai.
+    build-test:
+        # Local reusable workflow use karta hai.
+        uses: ./.github/workflows/reusable-build-test.yml
+
+        # Reusable workflow inputs pass karta hai.
+        with:
+            # Python 3.12 configure karta hai.
+            python_version: "3.12"
+
+            # PR par tests enable karta hai.
+            run_tests: true
+
+    # PR validation summary print karta hai.
+    pr-comment:
+        # Build-test successful hone ke baad run karta hai.
+        needs: build-test
+
+        # Ubuntu runner use karta hai.
+        runs-on: ubuntu-latest
+
+        # Job steps define karta hai.
+        steps:
+            # Branch and test result summary print karta hai.
+            - name: Print PR checks summary
+              # Values environment variables ke through safely pass karta hai.
+              env:
+                  # PR source branch read karta hai.
+                  PR_BRANCH: ${{ github.head_ref }}
+
+                  # Reusable workflow output read karta hai.
+                  TEST_RESULT: ${{ needs.build-test.outputs.test_result }}
+
+              # PR validation summary print karta hai.
+              run: |
+                  # Requested assignment message print karta hai.
+                  echo "PR checks passed for branch: $PR_BRANCH"
+
+                  # Reusable workflow ka test result print karta hai.
+                  echo "Test result: $TEST_RESULT"

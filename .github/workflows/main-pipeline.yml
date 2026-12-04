@@ -1,0 +1,127 @@
+# Main branch CI/CD pipeline ka display name.
+name: Main CI/CD Pipeline
+
+# Workflow trigger define karta hai.
+on:
+    # Code push event par pipeline evaluate karta hai.
+    push:
+        # Sirf main branch push par run karta hai.
+        branches:
+            - main
+
+    # Manual testing ka option deta hai.
+    workflow_dispatch:
+
+# Workflow-level permissions define karta hai.
+permissions:
+    # Repository code read karne deta hai.
+    contents: read
+
+    # GHCR package publish karne deta hai.
+    packages: write
+
+# Workflow jobs define karta hai.
+jobs:
+    # Job 1: Reusable build and test workflow call karta hai.
+    build-test:
+        # Local reusable build-test workflow use karta hai.
+        uses: ./.github/workflows/reusable-build-test.yml
+
+        # Workflow inputs pass karta hai.
+        with:
+            # Python runtime version select karta hai.
+            python_version: "3.12"
+
+            # Automated tests enable karta hai.
+            run_tests: true
+
+    # Short SHA and lowercase image name generate karta hai.
+    prepare:
+        # Tests successful hone ke baad run karta hai.
+        needs: build-test
+
+        # Ubuntu runner use karta hai.
+        runs-on: ubuntu-latest
+
+        # Job outputs define karta hai.
+        outputs:
+            # Image step se generated GHCR path expose karta hai.
+            image_name: ${{ steps.values.outputs.image_name }}
+
+            # Image step se generated SHA tag expose karta hai.
+            image_tag: ${{ steps.values.outputs.image_tag }}
+
+        # Job steps define karta hai.
+        steps:
+            # Image values calculate karta hai.
+            - name: Prepare image values
+              # Output reference ke liye ID.
+              id: values
+
+              # Bash use karta hai.
+              shell: bash
+
+              # Repository path and Git SHA transform karta hai.
+              run: |
+                  # OWNER/REPOSITORY ko lowercase mein convert karta hai.
+                  REPOSITORY_NAME=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+
+                  # First seven commit characters extract karta hai.
+                  SHORT_SHA="${GITHUB_SHA::7}"
+
+                  # Full GHCR image path output banata hai.
+                  echo "image_name=ghcr.io/${REPOSITORY_NAME}" >> "$GITHUB_OUTPUT"
+
+                  # Commit-specific tag output banata hai.
+                  echo "image_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+    # Job 2: Docker reusable workflow call karta hai.
+    docker:
+        # Test and prepare jobs ke successful completion par depend karta hai.
+        needs:
+            - build-test
+            - prepare
+
+        # Local Docker reusable workflow call karta hai.
+        uses: ./.github/workflows/reusable-docker.yml
+
+        # Reusable workflow inputs pass karta hai.
+        with:
+            # Prepared lowercase GHCR image name pass karta hai.
+            image_name: ${{ needs.prepare.outputs.image_name }}
+
+            # Prepared commit-specific tag pass karta hai.
+            tag: ${{ needs.prepare.outputs.image_tag }}
+
+        # Required registry token pass karta hai.
+        secrets:
+            # Automatically generated GITHUB_TOKEN pass karta hai.
+            registry_token: ${{ secrets.GITHUB_TOKEN }}
+
+    # Job 3: Production deployment simulate karta hai.
+    deploy:
+        # Docker image publish hone ke baad run karta hai.
+        needs: docker
+
+        # GitHub production environment use karta hai.
+        environment: production
+
+        # Ubuntu runner use karta hai.
+        runs-on: ubuntu-latest
+
+        # Deployment steps define karta hai.
+        steps:
+            # Published image path print karta hai.
+            - name: Deploy published image
+              # Docker workflow output environment variable mein pass karta hai.
+              env:
+                  # Full image path read karta hai.
+                  IMAGE_URL: ${{ needs.docker.outputs.image_url }}
+
+              # Deployment simulation execute karta hai.
+              run: |
+                  # Requested production deployment message print karta hai.
+                  echo "Deploying image: $IMAGE_URL to production"
+
+                  # Clarifies that actual server deployment is not configured.
+                  echo "Deployment simulation completed."

@@ -1,0 +1,119 @@
+# Reusable Docker publishing workflow ka name.
+name: Reusable Docker Build and Push
+
+# Reusable workflow interface define karta hai.
+on:
+    # Another workflow ko call karne deta hai.
+    workflow_call:
+        # Caller inputs define karta hai.
+        inputs:
+            # Full lowercase GHCR image name receive karta hai.
+            image_name:
+                # String input accept karta hai.
+                type: string
+                # Caller ke liye mandatory rakhta hai.
+                required: true
+
+            # Commit-specific image tag receive karta hai.
+            tag:
+                # String input accept karta hai.
+                type: string
+                # Caller ke liye mandatory rakhta hai.
+                required: true
+
+        # Caller-provided authentication secret define karta hai.
+        secrets:
+            # GHCR authentication token receive karta hai.
+            registry_token:
+                # Caller ko token pass karna mandatory banata hai.
+                required: true
+
+        # Caller-accessible output define karta hai.
+        outputs:
+            # Published image path output.
+            image_url:
+                # Output ka purpose explain karta hai.
+                description: "Published GHCR image URL"
+                # Docker job ka image URL caller ko return karta hai.
+                value: ${{ jobs.docker.outputs.image_url }}
+
+# Workflow jobs define karta hai.
+jobs:
+    # Docker build and push job.
+    docker:
+        # Ubuntu runner use karta hai.
+        runs-on: ubuntu-latest
+
+        # GHCR publishing ke required permissions.
+        permissions:
+            # Repository code read karne deta hai.
+            contents: read
+
+            # GHCR package publish karne deta hai.
+            packages: write
+
+        # Job output define karta hai.
+        outputs:
+            # Image step output ko job output banata hai.
+            image_url: ${{ steps.image.outputs.image_url }}
+
+        # Job steps define karta hai.
+        steps:
+            # Repository code runner par download karta hai.
+            - name: Checkout source code
+              # Official checkout action use karta hai.
+              uses: actions/checkout@v4
+
+            # Docker Buildx builder configure karta hai.
+            - name: Set up Docker Buildx
+              # Docker ka official Buildx action use karta hai.
+              uses: docker/setup-buildx-action@v3
+
+            # GitHub Container Registry mein authenticate karta hai.
+            - name: Log in to GHCR
+              # Docker registry login action use karta hai.
+              uses: docker/login-action@v3
+              with:
+                  # GitHub Container Registry select karta hai.
+                  registry: ghcr.io
+
+                  # Workflow execute karne wale GitHub account ko username banata hai.
+                  username: ${{ github.actor }}
+
+                  # Caller se received GITHUB_TOKEN use karta hai.
+                  password: ${{ secrets.registry_token }}
+
+            # Docker image build aur publish karta hai.
+            - name: Build and push Docker image
+              # Docker official Buildx publishing action use karta hai.
+              uses: docker/build-push-action@v6
+              with:
+                  # Repository root ko build context banata hai.
+                  context: .
+
+                  # Root Dockerfile use karta hai.
+                  file: ./Dockerfile
+
+                  # Successfully built image ko GHCR par publish karta hai.
+                  push: true
+
+                  # Same image ke latest aur commit-specific tags create karta hai.
+                  tags: |
+                      ${{ inputs.image_name }}:latest
+                      ${{ inputs.image_name }}:${{ inputs.tag }}
+
+                  # Existing Docker layer cache restore karta hai.
+                  cache-from: type=gha
+
+                  # Updated layers future workflow runs ke liye cache karta hai.
+                  cache-to: type=gha,mode=max
+
+            # Published image path caller ko return karta hai.
+            - name: Set image URL
+              # Output reference ke liye ID.
+              id: image
+
+              # Full image path output mein write karta hai.
+              run: |
+                  # Latest image path caller workflow ko return karta hai.
+                  echo "image_url=${{ inputs.image_name }}:latest" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,129 @@
+# Scheduled container health-check workflow ka name.
+name: Container Health Check
+
+# Workflow triggers define karta hai.
+on:
+    # Time-based automatic trigger.
+    schedule:
+        # UTC time ke according every 12 hours run karta hai.
+        - cron: "0 */12 * * *"
+
+    # Actions tab se immediate manual test allow karta hai.
+    workflow_dispatch:
+
+# Workflow jobs define karta hai.
+jobs:
+    # Container health-check job.
+    health-check:
+        # Ubuntu runner use karta hai.
+        runs-on: ubuntu-latest
+
+        # Job steps define karta hai.
+        steps:
+            # Lowercase GHCR image name create karta hai.
+            - name: Prepare image name
+              # Output reference ke liye ID.
+              id: image
+
+              # Bash shell use karta hai.
+              shell: bash
+
+              # GitHub repository name transform karta hai.
+              run: |
+                  # GitHub owner/repository ko lowercase mein convert karta hai.
+                  REPOSITORY_NAME=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+
+                  # Latest GHCR image path output banata hai.
+                  echo "image_url=ghcr.io/${REPOSITORY_NAME}:latest" >> "$GITHUB_OUTPUT"
+
+            # Latest published image pull karta hai.
+            - name: Pull latest image
+              # Prepared image URL environment variable mein pass karta hai.
+              env:
+                  # Previous step output read karta hai.
+                  IMAGE_URL: ${{ steps.image.outputs.image_url }}
+
+              # Image registry se download karta hai.
+              run: docker pull "$IMAGE_URL"
+
+            # Published image se container start karta hai.
+            - name: Start container
+              # Image URL environment variable mein pass karta hai.
+              env:
+                  # Prepared image path use karta hai.
+                  IMAGE_URL: ${{ steps.image.outputs.image_url }}
+
+              # Container detached mode aur port mapping ke saath run karta hai.
+              run: |
+                  # Container background mein start karta hai.
+                  docker run -d \
+                    --name capstone-health \
+                    -p 5000:5000 \
+                    "$IMAGE_URL"
+
+            # Application ko start hone ke liye wait karta hai.
+            - name: Wait for application
+              # Five-second startup wait provide karta hai.
+              run: sleep 5
+
+            # Container health endpoint validate karta hai.
+            - name: Check health endpoint
+              # Output reference ke liye ID.
+              id: health
+
+              # HTTP request execute karta hai.
+              run: |
+                  # Health endpoint response code capture karta hai.
+                  STATUS_CODE=$(curl \
+                    --silent \
+                    --output /dev/null \
+                    --write-out "%{http_code}" \
+                    http://localhost:5000/health)
+
+                  # Received status code log mein print karta hai.
+                  echo "Health status code: $STATUS_CODE"
+
+                  # HTTP 200 ko passed result treat karta hai.
+                  if [ "$STATUS_CODE" = "200" ]; then
+                    echo "Health check PASSED."
+                    echo "status=PASSED" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "Health check FAILED."
+                    echo "status=FAILED" >> "$GITHUB_OUTPUT"
+                    exit 1
+                  fi
+
+            # Actions run summary mein Markdown report create karta hai.
+            - name: Create health-check summary
+              # Previous steps fail hone par bhi summary execute karta hai.
+              if: always()
+
+              # Report values environment variables mein pass karta hai.
+              env:
+                  # Tested Docker image URL.
+                  IMAGE_URL: ${{ steps.image.outputs.image_url }}
+
+                  # Health status, missing hone par FAILED fallback.
+                  HEALTH_STATUS: ${{ steps.health.outputs.status || 'FAILED' }}
+
+              # Markdown summary generate karta hai.
+              run: |
+                  # Summary heading create karta hai.
+                  echo "## Health Check Report" >> "$GITHUB_STEP_SUMMARY"
+
+                  # Tested image path summary mein add karta hai.
+                  echo "- Image: $IMAGE_URL" >> "$GITHUB_STEP_SUMMARY"
+
+                  # Health-check result summary mein add karta hai.
+                  echo "- Status: $HEALTH_STATUS" >> "$GITHUB_STEP_SUMMARY"
+
+                  # Current UTC execution time add karta hai.
+                  echo "- Time: $(date -u)" >> "$GITHUB_STEP_SUMMARY"
+
+            # Test container clean up karta hai.
+            - name: Stop and remove container
+              # Health check fail ho tab bhi cleanup run karta hai.
+              if: always()
+
+              # Container forcefully stop aur remove karta hai.
+              run: docker rm -f capstone-health || true
