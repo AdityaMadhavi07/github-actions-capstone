@@ -76,7 +76,7 @@ jobs:
                   echo "image_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
 
     # Job 2: Docker reusable workflow call karta hai.
-    docker:
+    publish-ghcr:
         # Test and prepare jobs ke successful completion par depend karta hai.
         needs:
             - build-test
@@ -98,30 +98,45 @@ jobs:
             # Automatically generated GITHUB_TOKEN pass karta hai.
             registry_token: ${{ secrets.GITHUB_TOKEN }}
 
-    # Job 3: Production deployment simulate karta hai.
+    security-scan:
+        needs: publish-ghcr
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: read
+
+        steps:
+            - name: Login to ghcr
+              uses: docker/login-action@v3
+
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Scanning image with Trivy
+              uses: aquasecurity/trivy-action@v0.36.0
+
+              with:
+                  image-ref: ${{ needs.publish-ghcr.outputs.image_url }}
+                  format: table
+                  exit-code: "1"
+                  severity: CRITICAL,HIGH
+
     deploy:
-        # Docker image publish hone ke baad run karta hai.
-        needs: docker
+        needs:
+            - publish-ghcr
+            - security-scan
 
-        # GitHub production environment use karta hai.
         environment: production
-
-        # Ubuntu runner use karta hai.
         runs-on: ubuntu-latest
 
-        # Deployment steps define karta hai.
         steps:
-            # Published image path print karta hai.
             - name: Deploy published image
-              # Docker workflow output environment variable mein pass karta hai.
+
               env:
-                  # Full image path read karta hai.
-                  IMAGE_URL: ${{ needs.docker.outputs.image_url }}
+                  IMAGE_URL: ${{ needs.publish-ghcr.outputs.image_url }}
 
-              # Deployment simulation execute karta hai.
               run: |
-                  # Requested production deployment message print karta hai.
                   echo "Deploying image: $IMAGE_URL to production"
-
-                  # Clarifies that actual server deployment is not configured.
                   echo "Deployment simulation completed."
