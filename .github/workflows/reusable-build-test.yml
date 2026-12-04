@@ -3,123 +3,125 @@ name: Reusable Build and Test
 
 # Reusable workflow interface define karta hai.
 on:
-    # Another workflow ko ise call karne deta hai.
-    workflow_call:
-        # Caller-provided inputs define karta hai.
-        inputs:
-            # Python runtime version input.
-            python_version:
-                # Input string form mein accept hota hai.
-                type: string
-                # Default Python version set karta hai.
-                default: "3.12"
-                # Caller ke liye optional rakhta hai.
-                required: false
+  # Another workflow ko ise call karne deta hai.
+  workflow_call:
+    # Caller-provided inputs define karta hai.
+    inputs:
+      # Python runtime version input.
+      python_version:
+        # Input string form mein accept hota hai.
+        type: string
+        # Default Python version set karta hai.
+        default: "3.12"
+        # Caller ke liye optional rakhta hai.
+        required: false
 
-            # Tests run karne ya skip karne ka input.
-            run_tests:
-                # Boolean value accept karta hai.
-                type: boolean
-                # Default testing enabled rakhta hai.
-                default: true
-                # Caller ke liye optional rakhta hai.
-                required: false
+      # Tests run karne ya skip karne ka input.
+      run_tests:
+        # Boolean value accept karta hai.
+        type: boolean
+        # Default testing enabled rakhta hai.
+        default: true
+        # Caller ke liye optional rakhta hai.
+        required: false
 
-        # Caller-accessible workflow output define karta hai.
-        outputs:
-            # Test result output ka naam.
-            test_result:
-                # Output ka purpose explain karta hai.
-                description: "Result of automated tests"
-                # Build job ka output caller ko return karta hai.
-                value: ${{ jobs.build-test.outputs.test_result }}
+    # Caller-accessible workflow output define karta hai.
+    outputs:
+      # Test result output ka naam.
+      test_result:
+        # Output ka purpose explain karta hai.
+        description: "Result of automated tests"
+        # Build job ka output caller ko return karta hai.
+        value: ${{ jobs.build-test.outputs.test_result }}
 
 # Workflow jobs define karta hai.
 jobs:
-    # Build and test job ka ID.
-    build-test:
-        # Ubuntu runner use karta hai.
-        runs-on: ubuntu-latest
+  # Build and test job ka ID.
+  build-test:
+    # Ubuntu runner use karta hai.
+    runs-on: ubuntu-latest
 
-        # Job-level output define karta hai.
-        outputs:
-            # Result step ka output job output banata hai.
-            test_result: ${{ steps.result.outputs.test_result }}
+    # Job-level output define karta hai.
+    outputs:
+      # Result step ka output job output banata hai.
+      test_result: ${{ steps.result.outputs.test_result }}
 
-        # Job steps define karta hai.
-        steps:
-            # Repository code runner par download karta hai.
-            - name: Checkout source code
-              # Official checkout action use karta hai.
-              uses: actions/checkout@v4
+    # Job steps define karta hai.
+    steps:
+      # Repository code runner par download karta hai.
+      - name: Checkout source code
+        # Official checkout action use karta hai.
+        uses: actions/checkout@v4
 
-            # Required Python version configure karta hai.
-            - name: Set up Python
-              # Official Python setup action use karta hai.
-              uses: actions/setup-python@v5
-              with:
-                  # Caller se received Python version use karta hai.
-                  python-version: ${{ inputs.python_version }}
+      # Required Python version configure karta hai.
+      - name: Set up Python
+        # Official Python setup action use karta hai.
+        uses: actions/setup-python@v5
+        with:
+          # Caller se received Python version use karta hai.
+          python-version: ${{ inputs.python_version }}
 
-                  # pip dependencies ke liye built-in cache enable karta hai.
-                  cache: "pip"
+          # pip dependencies ke liye built-in cache enable karta hai.
+          cache: "pip"
 
-            # Python dependencies install karta hai.
-            - name: Install dependencies
-              # pip upgrade aur requirements installation run karta hai.
-              run: |
-                  # pip package manager upgrade karta hai.
-                  python -m pip install --upgrade pip
+      # Python dependencies install karta hai.
+      - name: Install dependencies
+        # pip upgrade aur requirements installation run karta hai.
+        run: |
+          # pip package manager upgrade karta hai.
+          python -m pip install --upgrade pip
 
-                  # Project dependencies install karta hai.
-                  pip install -r requirements.txt
+          # Project dependencies install karta hai.
+          pip install -r requirements.txt
 
-            # run_tests true hone par automated tests execute karta hai.
-            - name: Run tests
-              # Conditional test execution control karta hai.
-              if: inputs.run_tests == true
+      # run_tests true hone par automated tests execute karta hai.
+      - name: Run tests
+        if: inputs.run_tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m pytest tests/ -v
 
-              # Failed step ko temporarily continue karne deta hai.
-              continue-on-error: true
+      #   # Failed step ko temporarily continue karne deta hai.
+      #   continue-on-error: true
 
-              # Result later inspect karne ke liye ID deta hai.
-              id: tests
+      #   # Result later inspect karne ke liye ID deta hai.
+      #   id: tests
 
-              # Pytest execute karta hai.
-              run: pytest -v
+      #   # Pytest execute karta hai.
+      #   run: pytest -v
 
-            # Test execution result calculate karta hai.
-            - name: Set test result
-              # Result later job output banane ke liye ID.
-              id: result
+      # Test execution result calculate karta hai.
+      - name: Set test result
+        # Result later job output banane ke liye ID.
+        id: result
 
-              # Previous test status ko environment variable mein pass karta hai.
-              env:
-                  # Test step ka success/failure outcome read karta hai.
-                  TEST_OUTCOME: ${{ steps.tests.outcome }}
+        # Previous test status ko environment variable mein pass karta hai.
+        env:
+          # Test step ka success/failure outcome read karta hai.
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
 
-                  # Tests enabled the ya nahi read karta hai.
-                  RUN_TESTS: ${{ inputs.run_tests }}
+          # Tests enabled the ya nahi read karta hai.
+          RUN_TESTS: ${{ inputs.run_tests }}
 
-              # passed, failed ya skipped result generate karta hai.
-              run: |
-                  # Tests disabled hone par skipped result set karta hai.
-                  if [ "$RUN_TESTS" != "true" ]; then
-                    echo "test_result=skipped" >> "$GITHUB_OUTPUT"
+        # passed, failed ya skipped result generate karta hai.
+        run: |
+          # Tests disabled hone par skipped result set karta hai.
+          if [ "$RUN_TESTS" != "true" ]; then
+            echo "test_result=skipped" >> "$GITHUB_OUTPUT"
 
-                  # Failed Pytest execution ko failed result banata hai.
-                  elif [ "$TEST_OUTCOME" = "failure" ]; then
-                    echo "test_result=failed" >> "$GITHUB_OUTPUT"
+          # Failed Pytest execution ko failed result banata hai.
+          elif [ "$TEST_OUTCOME" = "failure" ]; then
+            echo "test_result=failed" >> "$GITHUB_OUTPUT"
 
-                  # Successful test execution ko passed result banata hai.
-                  else
-                    echo "test_result=passed" >> "$GITHUB_OUTPUT"
-                  fi
+          # Successful test execution ko passed result banata hai.
+          else
+            echo "test_result=passed" >> "$GITHUB_OUTPUT"
+          fi
 
-            # Failed tests hone par workflow ko finally fail karta hai.
-            - name: Fail workflow when tests failed
-              # Test step fail hone par hi execute karta hai.
-              if: inputs.run_tests == true && steps.tests.outcome == 'failure'
+      # Failed tests hone par workflow ko finally fail karta hai.
+      - name: Fail workflow when tests failed
+        # Test step fail hone par hi execute karta hai.
+        if: inputs.run_tests == true && steps.tests.outcome == 'failure'
 
-              # Non-zero exit code return karta hai.
-              run: exit 1
+        # Non-zero exit code return karta hai.
+        run: exit 1

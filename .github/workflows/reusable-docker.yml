@@ -83,6 +83,14 @@ jobs:
                   # Caller se received GITHUB_TOKEN use karta hai.
                   password: ${{ secrets.registry_token }}
 
+            - name: Scan Docker Image # Step ka readable name
+              uses: aquasecurity/trivy-action@v0.36.0 # Trivy scanner action
+              with: # Trivy ko inputs provide karta hai
+                  image-ref: "my-app:latest" # Locally built Docker image
+                  format: "table" # Results table format mein
+                  exit-code: "1" # Vulnerability milne par step fail
+                  severity: "CRITICAL,HIGH" # Sirf HIGH aur CRITICAL check
+
             # Docker image build aur publish karta hai.
             - name: Build and push Docker image
               # Docker official Buildx publishing action use karta hai.
