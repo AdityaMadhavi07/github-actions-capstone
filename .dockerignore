@@ -1,0 +1,17 @@
+# Git history ko Docker build context se exclude karta hai.
+.git
+
+# GitHub workflows ko application image se exclude karta hai.
+.github
+
+# Python-generated cache files exclude karta hai.
+__pycache__
+*.pyc
+
+# Test files and local virtual environment exclude karta hai.
+tests
+.venv
+
+# Learning documentation image mein copy hone se rokta hai.
+2026
+README.md

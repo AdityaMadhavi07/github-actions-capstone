@@ -1,0 +1,8 @@
+# Flask web application framework install karta hai.
+Flask==3.1.2
+
+# Automated Python tests run karta hai.
+pytest==9.0.1
+
+# Production-style WSGI server provide karta hai.
+gunicorn==23.0.0
